@@ -56,4 +56,4 @@ jobs:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
         run: |
           echo "Deploying ${{ steps.env.outputs.environment }} to ${{ secrets.ITCHIO_USERNAME }}/${{ steps.env.outputs.itch_target }}"
-          ./butler push "$CART.p8"${{ secrets.ITCHIO_USERNAME }}/${{ steps.env.outputs.itch_target }}:p8
+          ./butler push "$CART.p8" ${{ secrets.ITCHIO_USERNAME }}/${{ steps.env.outputs.itch_target }}:p8
