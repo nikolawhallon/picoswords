@@ -1,0 +1,59 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]  # Deploy to staging
+  release:
+    types: [published]  # Deploy to production
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Environment to deploy to'
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+        default: 'staging'
+
+env:
+  CART: picoswords
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@v4
+
+      - name: Determine environment
+        id: env
+        run: |
+          EVENT="${{ github.event_name }}"
+          INPUT_ENV="${{ inputs.environment }}"
+
+          if [ "$EVENT" = "release" ]; then
+            echo "environment=production" >> $GITHUB_OUTPUT
+            echo "itch_target=${{ secrets.ITCHIO_GAME }}" >> $GITHUB_OUTPUT
+          elif [ "$EVENT" = "workflow_dispatch" ] && [ "$INPUT_ENV" = "production" ]; then
+            echo "environment=production" >> $GITHUB_OUTPUT
+            echo "itch_target=${{ secrets.ITCHIO_GAME }}" >> $GITHUB_OUTPUT
+          else
+            echo "environment=staging" >> $GITHUB_OUTPUT
+            echo "itch_target=${{ secrets.ITCHIO_GAME }}-staging" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Install butler
+        run: |
+          wget -O butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip butler.zip
+          chmod +x butler
+          ./butler -V
+
+      - name: Deploy to itch.io
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          echo "Deploying ${{ steps.env.outputs.environment }} to ${{ secrets.ITCHIO_USERNAME }}/${{ steps.env.outputs.itch_target }}"
+          ./butler push "$CART.p8"${{ secrets.ITCHIO_USERNAME }}/${{ steps.env.outputs.itch_target }}:p8
