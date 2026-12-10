@@ -18,13 +18,17 @@ on:
 
 env:
   CART: picoswords
+  PICO8_VERSION: 0.2.7a6
+  # PICO-8 runs headless for exports with SDL's dummy drivers
+  SDL_VIDEODRIVER: dummy
+  SDL_AUDIODRIVER: dummy
 
 jobs:
   deploy:
     runs-on: ubuntu-24.04
 
     steps:
-      - name: Check out repo
+      - name: Check out repository
         uses: actions/checkout@v4
 
       - name: Determine environment
@@ -44,6 +48,35 @@ jobs:
             echo "itch_target=${{ secrets.ITCHIO_GAME }}-staging" >> $GITHUB_OUTPUT
           fi
 
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y unzip libsdl2-2.0-0
+
+      # PICO-8 is licensed software, so it lives as a release asset in the
+      # private nikolawhallon/pico8 repository. PICO8_REPOSITORY_TOKEN is a
+      # fine-grained token with read-only Contents access to that repository only.
+      - name: Install PICO-8
+        env:
+          GH_TOKEN: ${{ secrets.PICO8_REPOSITORY_TOKEN }}
+        run: |
+          gh release download "v$PICO8_VERSION" -R nikolawhallon/pico8 \
+            -p "pico-8_${PICO8_VERSION}_amd64.zip" -O pico8.zip
+          unzip -q pico8.zip -d "$RUNNER_TEMP/pico8"
+          rm pico8.zip
+          PICO8="$(find "$RUNNER_TEMP/pico8" -type f -name pico8 | head -1)"
+          chmod +x "$PICO8"
+          echo "PICO8=$PICO8" >> $GITHUB_ENV
+
+      - name: Export web build
+        run: |
+          echo "Exporting for ${{ steps.env.outputs.environment }} environment"
+          mkdir -p build/web
+          cp "$CART.p8" build/web/
+          (cd build/web && "$PICO8" -home "$RUNNER_TEMP/pico8-home" "$CART.p8" -export index.html)
+          rm "build/web/$CART.p8"
+          test -f build/web/index.html
+          test -f build/web/index.js
+          ls -la build/web
+
       - name: Install butler
         run: |
           wget -O butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
@@ -56,4 +89,5 @@ jobs:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
         run: |
           echo "Deploying ${{ steps.env.outputs.environment }} to ${{ secrets.ITCHIO_USERNAME }}/${{ steps.env.outputs.itch_target }}"
+          ./butler push build/web ${{ secrets.ITCHIO_USERNAME }}/${{ steps.env.outputs.itch_target }}:html5
           ./butler push "$CART.p8" ${{ secrets.ITCHIO_USERNAME }}/${{ steps.env.outputs.itch_target }}:p8
