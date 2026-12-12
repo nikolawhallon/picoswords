@@ -17,7 +17,8 @@ on:
         default: 'staging'
 
 env:
-  CART: picoswords
+  # The cart is expected at the repo root, named after the repo (<repo>.p8)
+  CART: ${{ github.event.repository.name }}
   PICO8_VERSION: 0.2.7a6
   # PICO-8 runs headless for exports with SDL's dummy drivers
   SDL_VIDEODRIVER: dummy
